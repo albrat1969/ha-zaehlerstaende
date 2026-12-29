@@ -4,7 +4,7 @@ Zähler ablesen, Verbrauch und Kosten auswerten, als eigene Seite in der Seitenl
 
 - Strom, Gas, Wasser, Wärme, PV, Einspeisung, Heizöl, Pellets und weitere Zählerarten, auch mit Hoch- und Niedertarif
 - Ablesen von Hand mit Foto, Temperatur und Notiz, oder als Ableserunde über alle fälligen Zähler
-- Automatisch ablesen: täglich, wöchentlich oder monatlich aus einem Sensor von Home Assistant
+- Automatisch ablesen: täglich, wöchentlich oder monatlich aus einem Sensor von Home Assistant, mit Abgleich bei anderem Startwert
 - Zählerwechsel und Nachfüllungen, virtuelle Zähler aus anderen Zählern
 - Tarife mit Preisänderungen, Abschläge und voraussichtliche Nachzahlung
 - Statistik nach Monat, Quartal, Jahr und Abrechnungsjahr, Jahresvergleich, Kostenübersicht, Bericht zum Drucken

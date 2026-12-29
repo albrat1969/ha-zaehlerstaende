@@ -80,7 +80,9 @@ let raf = 0;
 const paint = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); };
 
 // Aktueller Wert eines Sensors in der Einheit des Zählers
-const live = (m, field = 'entity') => { const s = m[field] && host.hass.states[m[field]], v = s ? parseFloat(s.state) : NaN; return isFinite(v) && isFinite(s.state) ? L.convert(v, s.attributes.unit_of_measurement, L.unit(m)) : null; };
+const raw = (m, field = 'entity') => { const s = m[field] && host.hass.states[m[field]], v = s ? parseFloat(s.state) : NaN; return isFinite(v) && isFinite(s.state) ? L.convert(v, s.attributes.unit_of_measurement, L.unit(m)) : null; };
+// samt Abgleich, weil der Sensor oft von einem anderen Startwert zählt als der Zähler
+const live = (m, field = 'entity') => { const v = raw(m, field); return v == null ? null : v + (m.typ === 'sensor' ? 0 : m[field === 'entity' ? 'off' : 'off2'] || 0); };
 
 // ---------- Hinweise und Rückfragen ----------
 let toastT;
@@ -156,12 +158,12 @@ const PAGES = {
     const rows = c.rows.slice().reverse(), docs = rowsOf('docs', arg), tar = c.tariffs.slice().reverse(), now = live(m);
     return `<section class="hero"><div class="in"><small>${esc([L.typ(m)[0], m.nummer && 'Nr. ' + m.nummer, place(m)].filter(Boolean).join(' · '))}${m.aktiv === false ? ' · inaktiv' : ''}</small>
       ${last ? `${digits(last.s, dg(m))}<span>${esc(L.unit(m))}</span></div><small>${dt(last.d)}, ${ago(last.d)}${m.ht ? ` · NT ${amount(last.s2, m)}` : ''}</small>` : `<p style="margin:10px 0 0">${m.virt ? 'Wird aus anderen Zählern berechnet.' : 'Noch keine Ablesung.'}</p>`}</div></section>
-      <div class="in plain">${warn ? `<p class="warn"><strong>Der Sensor zeigt weniger als der letzte Stand</strong> (${amount(now, m)}). Deshalb wird nicht mehr automatisch abgelesen. Wurde der Zähler getauscht oder zurückgesetzt, trag eine Ablesung mit Zählerwechsel ein.</p>` : ''}
+      <div class="in plain">${warn ? `<p class="warn"><strong>Der Sensor zeigt weniger als der letzte Stand</strong> (${amount(now, m)}). Deshalb wird nicht automatisch abgelesen. Lies den Zähler einmal von Hand ab, dann gleicht die App den Unterschied aus. Wurde der Zähler getauscht, setz dabei das Häkchen bei Zählerwechsel.</p>` : ''}
       ${k.length ? `<dl class="kpis n4">${k.join('')}</dl>` : ''}
       <div class="btns">${m.virt ? '' : `<button class="btn" data-a="read" data-id="${esc(arg)}">Ablesen</button>`}<button class="btn alt" data-a="edit" data-t="meters" data-id="${esc(arg)}">Bearbeiten</button><button class="btn alt" data-a="report" data-id="${esc(arg)}">Bericht</button></div>
       ${m.files?.length && m.files[0].type?.startsWith('image/') ? `<button data-a="open" data-t="meters" data-id="${esc(arg)}" data-i="0"><img class="photo" data-f="${esc(m.files[0].id)}" data-n="${esc(m.files[0].name)}" alt="Foto vom Zähler"></button>` : ''}
       ${m.note ? `<p class="note">${esc(m.note)}</p>` : ''}
-      ${m.entity ? `<p class="note">Sensor ${esc(host.hass.states[m.entity]?.attributes.friendly_name || m.entity)}: ${now == null ? 'gerade kein Wert' : amount(now, m)}${m.auto ? `, wird ${AUTO[m.auto].toLowerCase()} abgelesen` : ''}.</p>` : ''}
+      ${m.entity ? `<p class="note">Sensor ${esc(host.hass.states[m.entity]?.attributes.friendly_name || m.entity)}: ${now == null ? 'gerade kein Wert' : amount(now, m)}${m.off ? ` (mit Abgleich ${m.off > 0 ? '+' : '−'}${fmt(Math.abs(m.off), dg(m))})` : ''}${m.auto ? `, wird ${AUTO[m.auto].toLowerCase()} abgelesen` : ''}.</p>` : ''}
       ${m.virt ? `<h2>Berechnung</h2>${c.parts.length ? `<ul class="list">${(m.parts || []).filter(p => S.meters[p.m]).map(p => `<li><button class="row" data-a="meter" data-id="${esc(p.m)}">${micon(S.meters[p.m])}<strong>${esc(S.meters[p.m].name)}</strong><span class="amt">${p.f < 0 ? '−' : '+'} ${fmt(Math.abs(p.f), 3, 0)} ×</span></button></li>`).join('')}</ul>${c.from == null ? '<p class="note">Die Quellzähler haben noch keinen gemeinsamen Zeitraum mit Ablesungen.</p>' : ''}` : '<p class="note">Es sind keine Quellzähler zugeordnet.</p>'}` : ''}
       ${billing(m, c, T)}${detailCharts(m, c)}
       ${m.virt ? '' : `<h2>Ablesungen</h2>${rows.length ? `<ul class="list">${rows.slice(0, allRows ? 5000 : 12).map(r => readingRow(r, m)).join('')}</ul>` : '<p class="note">Sobald zwei Ablesungen da sind, rechnet die App den Verbrauch aus.</p>'}<div class="btns">${rows.length > 12 && !allRows ? `<button class="btn alt" data-a="allrows">Alle ${rows.length} anzeigen</button>` : ''}${rows.length ? `<button class="btn alt" data-a="csv" data-id="${esc(arg)}">Als CSV</button>` : ''}</div>`}
@@ -364,6 +366,7 @@ const F = {
     ['virt', 'Virtueller Zähler, aus anderen Zählern berechnet', 'chk'], ['parts', '', 'parts', { when: v => v.virt }],
     ['entity', 'Stand aus Home Assistant', 'sel', { when: real, o: sensors(r.typ, r.unit, r.entity), hint: 'Sensor mit dem fortlaufenden Gesamtwert, kein Tages- oder Monatswert' }], ['ht', 'Zweitarifzähler (Hoch- und Niedertarif)', 'chk', { when: real }], ['entity2', 'Niedertarif aus Home Assistant', 'sel', { when: v => real(v) && v.ht && v.entity, o: sensors(r.typ, r.unit, r.entity2) }],
     ['auto', 'Automatisch ablesen', 'sel', { when: v => real(v) && v.entity, o: [['', 'nein, nur vorschlagen'], ['tag', 'täglich um Mitternacht'], ['woche', 'jeden Montag'], ['monat', 'am Monatsersten']] }],
+    ['off', 'Abgleich: Zählerstand minus Sensorwert', 'num', { neg: 1, when: v => real(v) && v.entity && v.typ !== 'sensor', hint: 'wird bei jeder Ablesung von Hand neu berechnet' }], ['off2', 'Abgleich Niedertarif', 'num', { neg: 1, opt: 1, when: v => real(v) && v.ht && v.entity2 && v.typ !== 'sensor' }],
     ['intervall', 'Ans Ablesen erinnern nach Tagen', 'int', { half: 1, when: v => real(v) && !(v.entity && v.auto), hint: 'leer = nie' }], ['dir', 'Zählrichtung', 'sel', { half: 1, when: real, o: [['auf', 'aufwärts (Zähler)'], ['ab', 'abwärts (Vorrat)']] }],
     ['faktor', 'Umrechnung in kWh', 'num', { when: v => v.typ === 'gas' || (r.faktor || 1) !== 1, hint: 'bei Gas Brennwert × Zustandszahl laut Rechnung, z. B. 10,5' }],
     ['abrT', 'Abrechnung beginnt am', 'sel', { half: 1, o: Array.from({ length: 28 }, (_, i) => [i + 1, `${i + 1}.`]) }], ['abrM', 'Monat', 'sel', { half: 1, o: MON.map((n, i) => [i + 1, n]) }],
@@ -410,7 +413,8 @@ function drawParts() {
   if (!form.parts.length) form.parts = [{ m: '', f: 1 }, { m: '', f: -1 }];
   el.innerHTML = form.parts.map((p, i) => `<div class="part"><select data-part="${i}" data-k="m" aria-label="Zähler"><option value="">auswählen</option>${meterOpts(p.m, x => !x.virt && x.id !== form.rec.id)}</select><input data-part="${i}" data-k="f" aria-label="Faktor" value="${esc(show(p.f))}"><button type="button" class="x" data-a="delpart" data-i="${i}" aria-label="Entfernen">${icon('x')}</button></div>`).join('');
 }
-const blankReading = (id, d = L.today()) => { const m = S.meters[id], v = d === L.today() ? live(m) : null, v2 = m.ht && d === L.today() ? live(m, 'entity2') : null, r = x => x == null ? null : Math.round(x * 1e4) / 1e4; return { m: id, d, s: r(v), s2: r(v2), _live: v != null }; };
+// Ohne Abgleich zeigt der Sensor oft weniger als der Zähler, dann nichts vorschlagen
+const blankReading = (id, d = L.today()) => { const m = S.meters[id], now = d === L.today() ? live(m) : null, last = C(id).last, v = now != null && last && m.typ !== 'sensor' && m.dir !== 'ab' && now < last.s ? null : now, v2 = v != null && m.ht ? live(m, 'entity2') : null, r = x => x == null ? null : Math.round(x * 1e4) / 1e4; return { m: id, d, s: r(v), s2: r(v2), _live: v != null }; };
 const blank = kind => {
   if (kind === 'meter') return { typ: 'strom', u: curU || units()[0]?.id || '', dec: 1, dir: 'auf', faktor: 1, abrT: 1, abrM: 1, intervall: 30, aktiv: true, farbe: L.TYPES.strom[2] };
   if (kind === 'tariff') { const t = C(arg).tariffs.at(-1); return { ...(t && { anbieter: t.anbieter, p: t.p, p2: t.p2, g: t.g, abschlag: t.abschlag }), m: arg, ab: L.today() }; }
@@ -451,10 +455,13 @@ async function submit(more) {
     out.name ||= L.typ(out)[0]; out.dec = +out.dec; out.abrT = +out.abrT; out.abrM = +out.abrM; out.faktor ||= 1; out.unit = out.unit === L.typ(out)[1] ? null : out.unit; if (out.farbe === L.typ(out)[2]) out.farbe = null;
     out.parts = out.virt ? form.parts.filter(p => p.m).map(p => ({ m: p.m, f: typeof p.f === 'number' ? p.f : L.num(p.f) })) : [];
     if (out.virt) { if (!out.parts.length) return showErr('Bitte mindestens einen Zähler für die Berechnung auswählen.'); if (out.parts.some(p => p.f == null || Number.isNaN(p.f))) return showErr('Bitte bei der Berechnung überall einen Faktor eingeben.'); out.entity = out.entity2 = out.auto = null; out.ht = false; }
+    // Der Abgleich gilt nur für den Sensor, für den er berechnet wurde
+    if (!out.entity || (rec.id && out.entity !== rec.entity && out.off === (rec.off ?? null))) out.off = null;
+    if (!out.entity2 || (rec.id && out.entity2 !== rec.entity2 && out.off2 === (rec.off2 ?? null))) out.off2 = null;
     if (!out.entity) out.auto = out.entity2 = null;
     if (!out.ht) out.entity2 = null; else if (out.entity && out.auto && !out.entity2) return showErr('Zum automatischen Ablesen braucht ein Zweitarifzähler auch den Sensor für den Niedertarif.');
     if (rec.id && rec.virt !== undefined && !rec.virt && out.virt && rowsOf('readings', rec.id).length && doubt('Dieser Zähler hat Ablesungen. Als virtueller Zähler werden sie nicht mehr verwendet.')) return;
-    const now = out.auto && out.dir !== 'ab' ? live(out) : null, last = rec.id && C(rec.id).last; if (last && now != null && now < last.s && doubt(`Der Sensor zeigt ${fmt(now, dg(out))}, die letzte Ablesung war ${fmt(last.s, dg(out))}. Ist es der richtige Sensor?`)) return;
+    const now = out.auto && out.dir !== 'ab' ? live(out) : null, last = rec.id && C(rec.id).last; if (last && now != null && now < last.s && doubt(`Der Sensor zeigt ${fmt(now, dg(out))}, die letzte Ablesung war ${fmt(last.s, dg(out))}. Wenn es der richtige Sensor ist, lies den Zähler nach dem Speichern einmal von Hand ab, dann gleicht die App den Unterschied aus.`)) return;
   }
   if (kind === 'doc' && !out.files.length) return showErr('Bitte eine Datei oder ein Foto anhängen.');
   const btns = document.querySelectorAll('#form [type=submit]'); btns.forEach(b => { b.disabled = true; });
@@ -463,6 +470,7 @@ async function submit(more) {
     let first = null;
     if (kind === 'meter' && !rec.id && !out.u && !units().length && role.admin) { first = uid(); await put('units', first, { objekt: 'Zuhause', name: 'Haushalt' }); out.u = first; }
     const id = rec.id || uid(); delete out.id; await put(f.t, id, out);
+    if (kind === 'reading' && out.d === L.today()) await adjust(out, form.touched);
     if (kind === 'meter' && out.auto) await ws({ type: 'zaehlerstaende/read_now' });
     form = null;
     if (kind === 'reading') {
@@ -471,6 +479,12 @@ async function submit(more) {
     }
     $('#sheet').close(); if (kind === 'meter' && !rec.id) location.hash = 'zaehler/' + id; toast('Gespeichert');
   } catch (e) { btns.forEach(b => { b.disabled = false; }); showErr(say(e)); }
+}
+// Ablesung von heute mit dem Sensor abgleichen, aber nur wenn der Stand wirklich eingetippt wurde
+async function adjust(r, touched) {
+  const m = S.meters[r.m]; if (!m.entity || m.typ === 'sensor') return; const add = {};
+  for (const [s, e, o] of [['s', 'entity', 'off'], ['s2', 'entity2', 'off2']]) { const v = touched.includes(s) && r[s] != null ? raw(m, e) : null; if (v != null) { const d = Math.round((r[s] - v) * 1e4) / 1e4; if (d !== (m[o] || 0)) add[o] = d; } }
+  if (Object.keys(add).length) await put('meters', m.id, { ...m, ...add });
 }
 const closeForm = () => { form = null; csv = null; $('#sheet').close(); };
 async function remove() {

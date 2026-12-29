@@ -104,7 +104,11 @@ class AutoReader:
         if not math.isfinite(value):
             return None
         found = convert(value, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT), unit_of(meter))
-        return None if found is None else round(found, 4)
+        if found is None:
+            return None
+        # Abgleich: der Sensor zählt oft von einem anderen Startwert als der Zähler
+        offset = num(meter.get("off" if field == "entity" else "off2"))
+        return round(found + (0 if meter.get("typ") == "sensor" else offset), 4)
 
     @callback
     def _tick(self, _now: datetime | HomeAssistant) -> None:
