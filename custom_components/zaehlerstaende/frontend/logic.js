@@ -226,7 +226,10 @@ L.guessCsv = ({ head, rows }) => {
 };
 L.csvRow = (row, map, dec, fallback) => {
   const g = r => map[r] == null ? '' : (row[map[r]] || '').trim(), n = (r, m = dec) => { const v = L.num(g(r), m); return Number.isNaN(v) ? null : v; }, w = /^(1|ja|x|true|yes|j|wahr)$/i.test(g('w'));
-  return { zaehler: g('zaehler') || fallback || '', unit: g('unit'), d: L.pdate(g('d')), s: n('s'), s2: n('s2'), t: n('t', 'auto'), note: g('note') || null, w, a1: w ? n('a1') : null, a2: w ? n('a2') : null, n1: w ? n('n1') ?? 0 : null, n2: w ? n('n2') ?? 0 : null };
+  const r = { zaehler: g('zaehler') || fallback || '', unit: g('unit'), d: L.pdate(g('d')), s: n('s'), s2: n('s2'), t: n('t', 'auto'), note: g('note') || null, w, a1: w ? n('a1') : null, a2: w ? n('a2') : null, n1: w ? n('n1') ?? 0 : null, n2: w ? n('n2') ?? 0 : null };
+  // Schlussablesung eines ausgebauten Zählers: Stand gleich Endstand. Der Wechsel zählt erst beim neuen Zähler, sonst käme der ganze Stand als Verbrauch dazu.
+  if (w && r.s > 0 && r.s === r.a1 && r.n1 === 0) { r.w = false; r.a1 = r.a2 = r.n1 = r.n2 = null; }
+  return r;
 };
 L.guessType = s => {
   s = s.toLowerCase();
