@@ -15,15 +15,19 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
 from . import drive, web
 from .access import panel_for_admins_only
+from .alerts import async_daily, async_water
 from .auto import AutoReader
 from .book import Book
 from .const import CONF_ADMIN_ONLY, DOMAIN, PANEL_URL
+from .export import Exporter
+from .history import Calibrator
 from .reminders import async_check
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,6 +41,7 @@ class Runtime:
 
     book: Book
     auto: AutoReader
+    calibrator: Calibrator
 
 
 type ZaehlerEntry = ConfigEntry[Runtime]
@@ -60,8 +65,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZaehlerEntry) -> bool:
     book = Book(hass)
     await book.async_load()
     auto = AutoReader(hass, book)
-    entry.runtime_data = Runtime(book, auto)
-    entry.async_on_unload(auto.stop)
+    calibrator, exporter = Calibrator(hass, book), Exporter(hass, book)
+    entry.runtime_data = Runtime(book, auto, calibrator)
+    for part in (auto, calibrator, exporter):
+        entry.async_on_unload(part.stop)
+
+    async def started(_hass: HomeAssistant) -> None:
+        # Erst abgleichen, dann ablesen, sonst stünde ein falscher Stand im Buch
+        await calibrator.async_run()
+        auto.read()
+        await exporter.async_run()
+
+    entry.async_on_unload(async_at_started(hass, started))
 
     admin_only = entry.options.get(CONF_ADMIN_ONLY, True)
     shown_to_admins: bool | None = None
@@ -101,6 +116,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZaehlerEntry) -> bool:
 
     async def morning(_now: datetime) -> None:
         await async_check(hass, book)
+        await async_daily(hass, book)
+
+    async def hourly(_now: datetime) -> None:
+        await async_water(hass, book)
 
     async def night(_now: datetime) -> None:
         await hass.async_add_executor_job(book.clean_orphans, book.snapshot())
@@ -120,6 +139,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZaehlerEntry) -> bool:
         book.async_write("settings", {"main": settings | {"lastBackup": today.isoformat()}})
 
     entry.async_on_unload(async_track_time_change(hass, morning, 9, 0, 0))
+    entry.async_on_unload(async_track_time_change(hass, hourly, None, 25, 0))
     entry.async_on_unload(async_track_time_change(hass, night, 3, 50, 0))
 
     await show_panel()

@@ -166,6 +166,17 @@ L.check = (calc, prev, r) => {
   return '';
 };
 
+// PV-Auswertung aus Erzeugung, Einspeisung und Netzbezug, nur für Tage, an denen alle drei Daten haben
+L.pv = (prod, feed, grid, a, b) => {
+  const cs = [prod, feed, grid]; if (cs.some(c => !c || c.from == null)) return null;
+  const x = Math.max(a, ...cs.map(c => c.from)), y = Math.min(b, ...cs.map(c => c.to)); if (y <= x) return null;
+  const own = (s, e) => Math.max(0, prod.total(s, e) - feed.total(s, e)), made = prod.total(x, y), out = feed.total(x, y), net = grid.total(x, y), self = own(x, y), used = self + net;
+  let saved = null;
+  // Gespart wird der Arbeitspreis, der Grundpreis fällt trotzdem an
+  for (const [t, s, e] of grid.segments(x, y)) { const r = grid.cons(s, e), q = r[0] + r[1], price = q > 0 ? grid.priced(t, r)[0] / q : n0(t.p) * grid.factor; saved = (saved || 0) + own(s, e) * price; }
+  return { a: x, b: y, made, out, net, self, used, share: made > 0 ? self / made * 100 : null, auto: used > 0 ? self / used * 100 : null, saved, paid: feed.costs(x, y) };
+};
+
 // Umrechnung von Sensorwerten, gleiche Tabelle wie in auto.py
 const UNITS = { Wh: ['e', .001], kWh: ['e', 1], MWh: ['e', 1000], MJ: ['e', 1 / 3.6], GJ: ['e', 1000 / 3.6], l: ['v', .001], L: ['v', .001], 'm³': ['v', 1] };
 L.convert = (v, from, to) => !from || from === to || !to ? v : UNITS[from] && UNITS[to] && UNITS[from][0] === UNITS[to][0] ? v * UNITS[from][1] / UNITS[to][1] : null;

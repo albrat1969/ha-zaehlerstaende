@@ -19,7 +19,7 @@ from homeassistant.components.http import KEY_HASS, KEY_HASS_USER, HomeAssistant
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 
-from . import convert, drive, temperature
+from . import convert, drive, history, temperature
 from .access import Access, file_ids
 from .const import (
     CONF_ADMIN_ONLY,
@@ -380,15 +380,40 @@ async def ws_temperature(
 
 
 @websocket_api.websocket_command({vol.Required("type"): "zaehlerstaende/read_now"})
-@callback
-def ws_read_now(
+@websocket_api.async_response
+async def ws_read_now(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Fällige automatische Ablesungen sofort eintragen."""
     _access(hass, connection.user)
     entry: ZaehlerEntry = hass.config_entries.async_loaded_entries(DOMAIN)[0]
+    await entry.runtime_data.calibrator.async_run()
     entry.runtime_data.auto.read()
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "zaehlerstaende/past",
+        vol.Required("meter"): str,
+        vol.Optional("save", default=False): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_past(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Frühere Stände aus dem Verlauf des Sensors zählen oder übernehmen."""
+    access = _access(hass, connection.user)
+    if msg["meter"] not in access.meters():
+        raise Unauthorized
+    entry: ZaehlerEntry = hass.config_entries.async_loaded_entries(DOMAIN)[0]
+    await entry.runtime_data.calibrator.async_run()
+    found = await history.async_past(hass, access.book, msg["meter"])
+    if found and msg["save"]:
+        access.write("readings", found)
+    first = min((rec["d"] for rec in found.values()), default=None)
+    connection.send_result(msg["id"], {"count": len(found), "first": first})
 
 
 @callback
@@ -404,5 +429,6 @@ def async_register(hass: HomeAssistant) -> None:
         ws_test_notify,
         ws_temperature,
         ws_read_now,
+        ws_past,
     ):
         websocket_api.async_register_command(hass, command)

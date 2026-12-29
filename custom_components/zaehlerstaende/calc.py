@@ -130,6 +130,15 @@ class Calc:
         self.start, self.end = self._days[0], self._days[-1]
 
     @property
+    def days(self) -> list[int]:
+        """Tagesnummer jeder Ablesung."""
+        return self._days
+
+    def curve(self, register: int) -> list[float]:
+        """Fortlaufender Verbrauch je Ablesung, 0 = Hochtarif, 1 = Niedertarif."""
+        return self._nt if register else self._ht
+
+    @property
     def last(self) -> Record | None:
         """Letzte Ablesung."""
         return self.rows[-1] if self.rows else None

@@ -111,9 +111,9 @@ class Access:
             return {key: rec for key, rec in items.items() if rec and key in meters}
         if table in LINKED:
             return {key: rec for key, rec in items.items() if rec and rec.get("m") in meters}
-        # Ob Temperaturen geholt werden, braucht die Seite; der Rest geht nur Administratoren an
+        # Temperatur und Auswahl für die PV-Auswertung braucht die Seite, den Rest nur Administratoren
         return {
-            key: {k: rec[k] for k in ("temp",) if k in rec}
+            key: {k: rec[k] for k in ("temp", "pv") if k in rec}
             for key, rec in items.items()
             if rec
         }

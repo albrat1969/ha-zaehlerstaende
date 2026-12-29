@@ -11,7 +11,6 @@ import uuid
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_change
-from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .book import Book
@@ -84,7 +83,6 @@ class AutoReader:
         self._unsub: list[CALLBACK_TYPE] = [
             async_track_time_change(hass, self._tick, 0, 0, 20),
             async_track_time_change(hass, self._tick, None, 7, 0),
-            async_at_started(hass, self._tick),
         ]
 
     @callback
@@ -106,12 +104,16 @@ class AutoReader:
         found = convert(value, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT), unit_of(meter))
         if found is None:
             return None
-        # Abgleich: der Sensor zählt oft von einem anderen Startwert als der Zähler
-        offset = num(meter.get("off" if field == "entity" else "off2"))
-        return round(found + (0 if meter.get("typ") == "sensor" else offset), 4)
+        if meter.get("typ") == "sensor":
+            return round(found, 4)
+        # Der Sensor zählt oft von einem anderen Startwert und etwas zu viel oder zu wenig
+        first = field == "entity"
+        offset = num(meter.get("off" if first else "off2"))
+        factor = num(meter.get("fak" if first else "fak2")) or 1
+        return round(found * factor + offset, 4)
 
     @callback
-    def _tick(self, _now: datetime | HomeAssistant) -> None:
+    def _tick(self, _now: datetime) -> None:
         self.read()
 
     @callback

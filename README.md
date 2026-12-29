@@ -4,13 +4,17 @@ Zähler ablesen, Verbrauch und Kosten auswerten, als eigene Seite in der Seitenl
 
 - Strom, Gas, Wasser, Wärme, PV, Einspeisung, Heizöl, Pellets und weitere Zählerarten, auch mit Hoch- und Niedertarif
 - Ablesen von Hand mit Foto, Temperatur und Notiz, oder als Ableserunde über alle fälligen Zähler
-- Automatisch ablesen: täglich, wöchentlich oder monatlich aus einem Sensor von Home Assistant, mit Abgleich bei anderem Startwert
+- Automatisch ablesen: täglich, wöchentlich oder monatlich aus einem Sensor von Home Assistant, mit Korrekturfaktor und Abgleich, wenn der Sensor anders zählt als der Zähler
+- Frühere Stände aus dem Verlauf eines Sensors übernehmen
+- PV-Auswertung mit Eigenverbrauch, Autarkie, Ersparnis und Vergütung je Monat und Jahr
 - Zählerwechsel und Nachfüllungen, virtuelle Zähler aus anderen Zählern
 - Tarife mit Preisänderungen, Abschläge und voraussichtliche Nachzahlung
 - Statistik nach Monat, Quartal, Jahr und Abrechnungsjahr, Jahresvergleich, Kostenübersicht, Bericht zum Drucken
 - Mehrere Objekte und Einheiten, je Einheit für ausgewählte Benutzer freigegeben
 - Sensoren je Zähler, zum Beispiel Zählerstand, Verbrauch und Kosten im Jahr
+- Alle Ablesungen als Langzeitstatistik für Dashboards, auch die aus alten Jahren
 - Erinnerung ans Ablesen als Benachrichtigung am Handy
+- Warnung bei auffälligem Verbrauch, durchlaufendem Wasser und ausgefallenen Sensoren
 - Import aus der Web-App `verbrauch.php` (SQLite oder ZIP) und aus CSV-Dateien, Export als ZIP und CSV
 - Sicherung in Google Drive, wenn die Google-Drive-Integration eingerichtet ist
 
@@ -28,6 +32,10 @@ Ohne Marketplace: den Ordner `custom_components/zaehlerstaende` in den Ordner `c
 ## Daten aus verbrauch.php übernehmen
 
 In der alten App unter **Mehr → Export, Import & Sicherung** das Backup herunterladen und auf der Seite Zählerstände unter **Mehr → Datei importieren** auswählen. Fotos und Dokumente sind in diesem Backup nicht enthalten. Sollen sie mitkommen, den ganzen Ordner `verbrauch_data` vom Webspace in eine ZIP-Datei packen und diese auswählen. Benutzer und Passwörter werden nicht übernommen, es gelten die Benutzer von Home Assistant.
+
+## Korrekturfaktor
+
+Zählt ein Sensor etwas mehr oder weniger als der echte Zähler, berechnet die App den Faktor aus den Ablesungen von Hand und dem Verlauf des Sensors in Home Assistant. Dafür müssen die Ablesungen mindestens 90 Tage auseinanderliegen, bei Ablesungen seit Version 1.2.0 genügen 30 Tage. Beim Zähler lässt sich der Faktor auch fest eintragen.
 
 ## Wo liegen die Daten?
 
