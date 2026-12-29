@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Zählerstände",
+        "description": "Fügt der Seitenleiste eine Seite für Zählerstände, Verbrauch und Kosten hinzu.",
+        "data": {
+          "admin_only": "Nur für Administratoren"
+        },
+        "data_description": {
+          "admin_only": "Gilt für Einheiten ohne eigene Benutzerauswahl. Auf der Seite Zählerstände kannst du jede Einheit für einzelne Benutzer freigeben."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Zählerstände",
+        "data": {
+          "admin_only": "Nur für Administratoren"
+        },
+        "data_description": {
+          "admin_only": "Gilt für Einheiten ohne eigene Benutzerauswahl. Auf der Seite Zählerstände kannst du jede Einheit für einzelne Benutzer freigeben."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "reading": {
+        "name": "Zählerstand"
+      },
+      "usage_month": {
+        "name": "Verbrauch diesen Monat"
+      },
+      "usage_year": {
+        "name": "Verbrauch dieses Jahr"
+      },
+      "average_day": {
+        "name": "Durchschnitt pro Tag"
+      },
+      "costs_year": {
+        "name": "Kosten dieses Jahr"
+      },
+      "yield_year": {
+        "name": "Ertrag dieses Jahr"
+      },
+      "balance": {
+        "name": "Voraussichtliche Nachzahlung"
+      },
+      "next_reading": {
+        "name": "Nächste Ablesung"
+      },
+      "amount_month": {
+        "name": "Menge diesen Monat"
+      },
+      "amount_year": {
+        "name": "Menge dieses Jahr"
+      }
+    }
+  }
+}

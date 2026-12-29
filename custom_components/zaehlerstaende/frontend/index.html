@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Zählerstände</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top"><button id="menu" class="x" data-a="menu" aria-label="Menü" hidden><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><button id="back" class="x" data-a="back" aria-label="Zurück" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="title">Zählerstände</h1><button id="unit" data-a="units" hidden></button></header>
+<main id="main" tabindex="-1"><p class="empty">Daten werden geladen …</p></main>
+<button id="fab" data-a="add" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Ablesen</span></button>
+<nav id="nav" aria-label="Bereiche"></nav>
+<div id="toast" role="status" hidden><span></span><button data-a="undo">Rückgängig</button></div>
+<dialog id="sheet"></dialog>
+<dialog id="ask"></dialog>
+<script src="fflate.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

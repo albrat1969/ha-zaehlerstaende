@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Zählerstände",
+        "description": "Adds a page for meter readings, usage and costs to the sidebar.",
+        "data": {
+          "admin_only": "Administrators only"
+        },
+        "data_description": {
+          "admin_only": "Applies to units without their own user selection. Each unit can be shared with individual users on the Zählerstände page."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Zählerstände",
+        "data": {
+          "admin_only": "Administrators only"
+        },
+        "data_description": {
+          "admin_only": "Applies to units without their own user selection. Each unit can be shared with individual users on the Zählerstände page."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "reading": {
+        "name": "Meter reading"
+      },
+      "usage_month": {
+        "name": "Usage this month"
+      },
+      "usage_year": {
+        "name": "Usage this year"
+      },
+      "average_day": {
+        "name": "Average per day"
+      },
+      "costs_year": {
+        "name": "Costs this year"
+      },
+      "yield_year": {
+        "name": "Yield this year"
+      },
+      "balance": {
+        "name": "Expected back payment"
+      },
+      "next_reading": {
+        "name": "Next reading"
+      },
+      "amount_month": {
+        "name": "Amount this month"
+      },
+      "amount_year": {
+        "name": "Amount this year"
+      }
+    }
+  }
+}

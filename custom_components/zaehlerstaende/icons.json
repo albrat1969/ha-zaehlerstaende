@@ -1,0 +1,36 @@
+{
+  "entity": {
+    "sensor": {
+      "reading": {
+        "default": "mdi:counter"
+      },
+      "usage_month": {
+        "default": "mdi:calendar-month"
+      },
+      "usage_year": {
+        "default": "mdi:calendar"
+      },
+      "average_day": {
+        "default": "mdi:chart-line"
+      },
+      "costs_year": {
+        "default": "mdi:cash"
+      },
+      "yield_year": {
+        "default": "mdi:cash-plus"
+      },
+      "balance": {
+        "default": "mdi:scale-balance"
+      },
+      "next_reading": {
+        "default": "mdi:calendar-clock"
+      },
+      "amount_month": {
+        "default": "mdi:calendar-month"
+      },
+      "amount_year": {
+        "default": "mdi:calendar"
+      }
+    }
+  }
+}

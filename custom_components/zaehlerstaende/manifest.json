@@ -1,0 +1,14 @@
+{
+  "domain": "zaehlerstaende",
+  "name": "Zählerstände",
+  "after_dependencies": ["google_drive"],
+  "codeowners": ["@albrat1969"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
+  "documentation": "https://github.com/albrat1969/ha-zaehlerstaende",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/albrat1969/ha-zaehlerstaende/issues",
+  "single_config_entry": true,
+  "version": "1.0.0"
+}
