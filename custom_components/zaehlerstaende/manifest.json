@@ -10,5 +10,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/albrat1969/ha-zaehlerstaende/issues",
   "single_config_entry": true,
-  "version": "1.2.0"
+  "version": "1.2.1"
 }

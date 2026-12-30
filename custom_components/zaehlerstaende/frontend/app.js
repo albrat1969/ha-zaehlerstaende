@@ -476,6 +476,8 @@ const showErr = m => { const e = $('#ferr'); if (!e) return toast(m); e.textCont
 const doubt = m => { if (!m || form.warned === m) return false; form.warned = m; showErr(m + ' Zum Übernehmen noch einmal speichern.'); return true; };
 
 async function submit(more) {
+  // Abgleich und Faktor kann die Integration geändert haben, während das Formular offen war
+  if (form.kind === 'meter' && form.rec.id && S.meters[form.rec.id]) form.rec = { ...S.meters[form.rec.id], farbe: form.rec.farbe };
   const { kind, rec } = form, f = F[kind], raw = vals(), out = { ...rec }; showErr('');
   for (const [n, l, ty, o = {}] of f.fields(rec)) {
     if (ty === 'users') { if (people.length) out.users = raw.access ? people.filter(p => raw['u_' + p.id]).map(p => p.id) : null; continue; }
@@ -491,8 +493,10 @@ async function submit(more) {
   if (kind === 'reading') {
     if (out.d > L.today()) return showErr('Das Datum liegt in der Zukunft.');
     if (out.w) { out.n1 ??= 0; if (S.meters[out.m].ht) out.n2 ??= 0; } else out.a1 = out.a2 = out.n1 = out.n2 = null;
-    const rows = C(out.m).rows.filter(r => r.id !== rec.id), next = rows.find(r => r.d > out.d);
-    if (doubt(L.check(C(out.m), rows.filter(r => r.d <= out.d).at(-1), out))) return;
+    const rows = C(out.m).rows.filter(r => r.id !== rec.id), next = rows.find(r => r.d > out.d && (!r.auto || !S.meters[out.m].entity));
+    // Automatische Stände sind geschätzt und werden nach der Ablesung von Hand korrigiert, also nicht dagegen prüfen
+    const hand = r => !r.auto || !S.meters[out.m].entity;
+    if (doubt(L.check(C(out.m), rows.filter(r => r.d <= out.d && hand(r)).at(-1), out))) return;
     if (next && doubt(L.check({ ...C(out.m), meter: S.meters[out.m], sensor: C(out.m).sensor, rate: () => 0 }, out, next) && `Am ${dt(next.d)} steht schon ${fmt(next.s, dg(S.meters[out.m]))} im Buch, das passt nicht zusammen.`)) return;
     out.at = rec.id && rec.d === out.d ? rec.at : L.stamp(); if (rec.id && out.s !== rec.s) out.auto = out.sug = null;
     // Sensorwert zum selben Zeitpunkt merken, daraus berechnet die Integration Faktor und Abgleich

@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 from datetime import date, datetime, timedelta
 import logging
+import math
 from typing import Any
 import uuid
 
 from homeassistant.components.recorder import get_instance
+from homeassistant.components.recorder.history import state_changes_during_period
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.const import UnitOfEnergy, UnitOfVolume
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -109,7 +111,8 @@ def fit(
         exact = row.get(seen) is not None and row.get("se") == entity
         x = num(row[seen]) if exact else _at(curve, row, number)
         if x is None:
-            anchor = None
+            if row.get("w"):
+                anchor = None  # nach einem Wechsel passt der alte Abgleich nicht mehr
             continue
         if points and x < points[-1][0]:
             # Der Sensor wurde zurückgesetzt, ältere Werte passen nicht mehr dazu
@@ -138,6 +141,91 @@ def fit(
         "a": iso(marks[0][0]),
         "b": iso(marks[-1][0]),
     }
+
+
+async def async_seen(
+    hass: HomeAssistant, entity: str, row: dict[str, Any], meter: dict[str, Any]
+) -> float | None:
+    """Sensorwert zum Zeitpunkt einer Ablesung, solange der genaue Verlauf reicht."""
+    when = dt_util.parse_datetime(str(row.get("at") or ""))
+    if "recorder" not in hass.config.components or when is None:
+        return None
+    if when.date().isoformat() != row["d"][:10]:
+        return None
+    start = dt_util.as_utc(when.replace(tzinfo=when.tzinfo or dt_util.DEFAULT_TIME_ZONE))
+    age = dt_util.utcnow() - start
+    if not timedelta(minutes=-1) <= age <= timedelta(days=9):
+        return None
+    source = hass.states.get(entity)
+    if age < timedelta(minutes=1):
+        # Gerade erst abgelesen: der Verlauf ist noch nicht geschrieben
+        states = [source] if source else []
+    else:
+        states = (
+            await get_instance(hass).async_add_executor_job(
+                lambda: state_changes_during_period(
+                    hass,
+                    start,
+                    start + timedelta(minutes=1),
+                    entity,
+                    include_start_time_state=True,
+                )
+            )
+        ).get(entity, [])
+    unit = source.attributes.get("unit_of_measurement") if source else None
+    for state in states:
+        try:
+            value = float(state.state)
+        except ValueError:
+            continue
+        if math.isfinite(value):
+            return convert(value, unit, unit_of(meter))
+    return None
+
+
+def corrected(
+    meter: dict[str, Any], rows: list[dict[str, Any]], curve: Curve, register: int
+) -> dict[str, float]:
+    """Automatische Stände zwischen zwei Ablesungen von Hand nachträglich richtigstellen.
+
+    Sie waren bis zur nächsten Ablesung nur geschätzt. Danach wird der Unterschied
+    gleichmäßig nach dem Verlauf des Sensors verteilt. `rows` ist nach Zeit sortiert.
+    """
+    _, _, _, stand, seen = REGISTERS[register]
+
+    def sensor(row: dict[str, Any]) -> float | None:
+        if row.get(seen) is not None and row.get("se") == meter.get("entity"):
+            return num(row[seen])
+        number = day(row["d"])
+        return None if number is None else _at(curve, row, number)
+
+    out: dict[str, float] = {}
+    left: tuple[float | None, float] | None = None
+    between: list[dict[str, Any]] = []
+    for row in rows:
+        if row.get("auto"):
+            between.append(row)
+            continue
+        if row.get("sug"):
+            continue
+        x, y = (None, 0.0) if row.get(stand) is None else (sensor(row), num(row[stand]))
+        if left and x is not None and not row.get("w") and y >= left[1]:
+            for item in between:
+                at = sensor(item)
+                if at is None or item.get("w"):
+                    continue
+                if left[0] is None:
+                    # Sensorstand der vorigen Ablesung unbekannt: von der neuen zurückrechnen
+                    value = y - (x - at) * (num(meter.get(REGISTERS[register][2])) or 1)
+                elif x > left[0]:
+                    value = left[1] + (y - left[1]) * (at - left[0]) / (x - left[0])
+                else:
+                    value = left[1]
+                value = max(left[1], min(y, value))
+                if abs(value - num(item.get(stand))) > 0.01:
+                    out[item["id"]] = round(value, 4)
+        left, between = None if row.get(stand) is None else (x, y), []
+    return out
 
 
 def _signature(meter: dict[str, Any]) -> tuple[Any, ...]:
@@ -209,6 +297,7 @@ class Calibrator:
             if not (entity := meter.get(field)) or (i and not meter.get("ht")):
                 continue
             curve = await async_curve(self.hass, entity, meter)
+            await self._remember(key, meter, entity, i)
             calc = build(key, self.book.data["meters"], self.book.of)
             if calc and (res := fit(calc, curve, i, meter["entity"], meter.get(fak))):
                 found |= {off: res["off"], fak: res["fak"]}
@@ -220,6 +309,41 @@ class Calibrator:
             return
         if any(meter.get(k) != v for k, v in found.items()):
             self.book.async_write("meters", {key: meter | found})
+        if meter.get("dir") != "ab":
+            await self._correct(key, meter | found)
+
+    async def _remember(self, key: str, meter: dict[str, Any], entity: str, i: int) -> None:
+        """Fehlende Sensorwerte zu Ablesungen von Hand aus dem Verlauf nachtragen."""
+        seen = REGISTERS[i][4]
+        table = self.book.data["readings"]
+        for rid, row in list(table.items()):
+            if row.get("m") != key or row.get("auto") or row.get("sug"):
+                continue
+            if row.get(seen) is not None and row.get("se") == meter["entity"]:
+                continue
+            value = await async_seen(self.hass, entity, row, meter)
+            if value is not None and table.get(rid) == row:
+                self.book.async_write("readings", {rid: row | {seen: value, "se": meter["entity"]}})
+
+    async def _correct(self, key: str, meter: dict[str, Any]) -> None:
+        new: dict[str, dict[str, Any]] = {}
+        table = self.book.data["readings"]
+        for i, (field, _, _, stand, _) in enumerate(REGISTERS):
+            if not (entity := meter.get(field)) or (i and not meter.get("ht")):
+                continue
+            curve = await async_curve(self.hass, entity, meter)
+            rows = sorted(
+                (
+                    row | {"id": rid}
+                    for rid, row in table.items()
+                    if row.get("m") == key and day(row.get("d")) is not None
+                ),
+                key=lambda r: (r["d"], str(r.get("at") or "")),
+            )
+            for rid, value in corrected(meter, rows, curve, i).items():
+                new[rid] = new.get(rid, table[rid]) | {stand: value}
+        if new:
+            self.book.async_write("readings", new)
 
 
 async def async_past(hass: HomeAssistant, book: Book, key: str) -> dict[str, dict[str, Any]]:

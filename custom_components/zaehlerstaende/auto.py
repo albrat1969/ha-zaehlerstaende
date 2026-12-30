@@ -91,8 +91,8 @@ class AutoReader:
         while self._unsub:
             self._unsub.pop()()
 
-    def value(self, meter: dict[str, Any], field: str) -> float | None:
-        """Aktueller Wert eines Sensors in der Einheit des Zählers."""
+    def raw(self, meter: dict[str, Any], field: str) -> float | None:
+        """Aktueller Wert eines Sensors in der Einheit des Zählers, ohne Abgleich."""
         if not (state := self.hass.states.get(str(meter.get(field) or ""))):
             return None
         try:
@@ -101,8 +101,11 @@ class AutoReader:
             return None
         if not math.isfinite(value):
             return None
-        found = convert(value, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT), unit_of(meter))
-        if found is None:
+        return convert(value, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT), unit_of(meter))
+
+    def value(self, meter: dict[str, Any], field: str) -> float | None:
+        """Aktueller Stand des Zählers laut Sensor, samt Korrekturfaktor und Abgleich."""
+        if (found := self.raw(meter, field)) is None:
             return None
         if meter.get("typ") == "sensor":
             return round(found, 4)
@@ -155,6 +158,10 @@ class AutoReader:
         if value is None or (meter.get("ht") and second is None):
             return None
         rec: dict[str, Any] = {"m": key, "s": value, "s2": second}
+        if meter.get("typ") != "sensor":
+            rec |= {"sv": self.raw(meter, "entity"), "se": meter["entity"]}
+            if meter.get("ht"):
+                rec["sv2"] = self.raw(meter, "entity2")
         if last is None or meter.get("typ") == "sensor":
             return rec
         before, before2 = num(last.get("s")), num(last.get("s2"))
