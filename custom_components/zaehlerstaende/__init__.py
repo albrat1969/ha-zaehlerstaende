@@ -115,8 +115,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZaehlerEntry) -> bool:
     entry.async_on_unload(book.async_listen(changed))
 
     async def morning(_now: datetime) -> None:
-        await async_check(hass, book)
         await async_daily(hass, book)
+
+    async def remind(_now: datetime) -> None:
+        await async_check(hass, book)
+
+    entry.async_on_unload(async_track_time_change(hass, remind, None, 0, 5))
 
     async def hourly(_now: datetime) -> None:
         await async_water(hass, book)

@@ -8,6 +8,7 @@ wird der Verbrauch gleichmäßig verteilt.
 from __future__ import annotations
 
 from bisect import bisect_right
+from calendar import monthrange
 from collections.abc import Callable
 from datetime import date, timedelta
 import math
@@ -280,16 +281,61 @@ def build(
     return Calc(meter, readings, of("tariffs", meter_id), parts)
 
 
-def due(meter: Record, last: Record | None, today: date) -> date | None:
-    """Tag der nächsten Ablesung von Hand; None ohne Erinnerung."""
-    interval = int(num(meter.get("intervall")))
-    if (
-        interval <= 0
-        or not meter.get("aktiv", True)
-        or meter.get("virt")
-        or (meter.get("entity") and meter.get("auto"))
-    ):
+def _month_day(meter: Record) -> int:
+    """Tag im Monat für die Erinnerung; 31 steht für den Monatsletzten."""
+    kind = meter.get("erin")
+    if kind == "monatL":
+        return 31
+    if kind == "monatT":
+        return max(1, min(31, int(num(meter.get("erinT")) or 1)))
+    if kind == "jahr":
+        return max(1, min(28, int(num(meter.get("abrT")) or 1)))
+    return 1
+
+
+def occurrence(meter: Record, today: date, after: bool = False) -> date | None:
+    """Letzter Erinnerungstag bis heute oder, mit `after`, der erste danach."""
+    kind = meter.get("erin")
+    if kind == "woche":
+        back = (today.weekday() - int(num(meter.get("erinW")))) % 7
+        return today + timedelta(days=(7 if after else 0) - back)
+    months: tuple[int, ...]
+    if kind in ("monat1", "monatL", "monatT"):
+        months = tuple(range(1, 13))
+    elif kind == "quartal":
+        months = (1, 4, 7, 10)
+    elif kind == "jahr":
+        months = (max(1, min(12, int(num(meter.get("abrM")) or 1))),)
+    else:
         return None
-    if last is None:
-        return today
-    return date.fromisoformat(last["d"][:10]) + timedelta(days=interval)
+    wanted, index = _month_day(meter), today.year * 12 + today.month - 1
+    for step in range(13):
+        year, month = divmod(index + (step if after else -step), 12)
+        if month + 1 not in months:
+            continue
+        found = date(year, month + 1, min(wanted, monthrange(year, month + 1)[1]))
+        if (found > today) if after else (found <= today):
+            return found
+    return None
+
+
+def due(meter: Record, rows: list[Record], today: date) -> date | None:
+    """Tag der nächsten Ablesung von Hand; None ohne Erinnerung."""
+    if not meter.get("aktiv", True) or meter.get("virt"):
+        return None
+    automatic = bool(meter.get("entity") and meter.get("auto"))
+    # Bei automatisch abgelesenen Zählern erinnert die App an die Kontrolle von Hand
+    days = [str(r["d"])[:10] for r in rows if r.get("d") and not (automatic and r.get("auto"))]
+    last = date.fromisoformat(max(days)) if days else None
+    kind = meter.get("erin")
+    if kind is None or kind == "tage":
+        interval = int(num(meter.get("intervall")))
+        if interval <= 0 or (kind is None and automatic):
+            return None
+        return last + timedelta(days=interval) if last else today
+    if (missed := occurrence(meter, today)) is None:
+        return None
+    since = day(meter.get("erinAb"))
+    if (since is None or missed.toordinal() - EPOCH >= since) and (last is None or last < missed):
+        return missed
+    return occurrence(meter, today, after=True)

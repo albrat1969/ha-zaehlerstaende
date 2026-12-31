@@ -141,7 +141,28 @@ L.build = (id, meters, readingsOf, tariffsOf, get) => {
   return new Calc(m, m.virt ? [] : readingsOf(id), tariffsOf(id), parts);
 };
 // Tag der nächsten Ablesung von Hand, null ohne Erinnerung
-L.due = (m, last, today = L.today()) => !(m.intervall > 0) || m.aktiv === false || m.virt || (m.entity && m.auto) ? null : last ? L.iso(L.day(last.d) + m.intervall) : today;
+// Erinnerungstermine, gleiche Regeln wie in calc.py
+L.WD = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+const monthDays = { monat1: () => 1, monatL: () => 31, monatT: m => Math.max(1, Math.min(31, m.erinT || 1)), quartal: () => 1, jahr: m => Math.max(1, Math.min(28, m.abrT || 1)) };
+L.occurrence = (m, t, after = false) => {
+  if (m.erin === 'woche') return t + (after ? 7 : 0) - (((t + 3 - (m.erinW || 0)) % 7) + 7) % 7;
+  if (!monthDays[m.erin]) return null;
+  const want = monthDays[m.erin](m), [y, mo] = ymd(t), ok = k => m.erin === 'quartal' ? k % 3 === 0 : m.erin === 'jahr' ? k === Math.max(1, Math.min(12, m.abrM || 1)) - 1 : true;
+  for (let s = 0; s < 13; s++) {
+    const i = y * 12 + mo - 1 + (after ? s : -s), yy = Math.floor(i / 12), k = i % 12; if (!ok(k)) continue;
+    const first = utc(yy, k + 1, 1), d = Math.min(first + want, utc(yy, k + 2, 1)) - 1; if (after ? d > t : d <= t) return d;
+  }
+  return null;
+};
+// Tag der nächsten Ablesung von Hand, null ohne Erinnerung. Bei automatischen Zählern zählt nur die Kontrolle von Hand
+L.due = (m, rows, today = L.today()) => {
+  if (m.aktiv === false || m.virt) return null;
+  const auto = !!(m.entity && m.auto), last = rows.reduce((b, r) => auto && r.auto || b && b >= r.d ? b : r.d, null);
+  if (m.erin == null || m.erin === 'tage') return !(m.intervall > 0) || (m.erin == null && auto) ? null : last ? L.iso(L.day(last) + m.intervall) : today;
+  const t = L.day(today), missed = L.occurrence(m, t); if (missed == null) return null;
+  return (!m.erinAb || missed >= L.day(m.erinAb)) && (!last || L.day(last) < missed) ? L.iso(missed) : L.iso(L.occurrence(m, t, true));
+};
+L.erinText = m => ({ woche: `jeden ${L.WD[m.erinW || 0]}`, monat1: 'am Monatsersten', monatL: 'am Monatsletzten', monatT: `am ${m.erinT || 1}. jedes Monats`, quartal: 'am ersten Tag des Quartals', jahr: `jedes Jahr am ${m.abrT || 1}. ${MON[(m.abrM || 1) - 1]}`, tage: `alle ${m.intervall} Tage` }[m.erin ?? 'tage']);
 
 L.periods = (from, to, gran, meter) => {
   const out = []; if (from == null || from >= to) return out;

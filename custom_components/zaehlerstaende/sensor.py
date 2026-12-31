@@ -216,8 +216,8 @@ SENSORS = (
         key="next_reading",
         translation_key="next_reading",
         device_class=SensorDeviceClass.DATE,
-        value=lambda ctx: due(ctx.meter, ctx.calc.last, ctx.today),
-        needed=lambda ctx: due(ctx.meter, ctx.calc.last, ctx.today) is not None,
+        value=lambda ctx: due(ctx.meter, ctx.calc.rows, ctx.today),
+        needed=lambda ctx: due(ctx.meter, ctx.calc.rows, ctx.today) is not None,
     ),
 )
 

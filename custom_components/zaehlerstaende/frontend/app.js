@@ -112,11 +112,12 @@ const meterOpts = (v, test = () => true, all = true) => {
 const chips = (list, on, a) => `<div class="chips">${list.map(([k, n]) => `<button data-a="${a}" data-k="${k}" aria-pressed="${String(k) === String(on)}">${n}</button>`).join('')}</div>`;
 const ago = d => { const n = L.day(L.today()) - L.day(d); return n === 0 ? 'heute' : n === 1 ? 'gestern' : n > 0 ? `vor ${n} Tagen` : dt(d); };
 const digits = (v, d) => { const [a, b] = Math.abs(v).toFixed(d).split('.'); return `<div class="odo z" role="img" aria-label="${fmt(v, d)}">${v < 0 ? '<s>−</s>' : ''}${a.padStart(5, '0').split('').map(c => `<b>${c}</b>`).join('')}${b ? `<s>,</s>${b.split('').map(c => `<b class="d">${c}</b>`).join('')}` : ''}`; };
+const isDue = m => { const d = L.due(m, C(m.id).rows); return !!d && d <= L.today(); };
 function tags(m, c) {
-  const out = [], T = L.day(L.today()), last = c.last, due = L.due(m, last);
+  const out = [], T = L.day(L.today()), last = c.last, due = L.due(m, c.rows);
   if (m.virt) out.push(['', 'virtuell']);
   else if (!last) out.push(['w', 'noch keine Ablesung']);
-  else if (due && due <= L.today()) out.push(['w', 'Ablesung fällig']);
+  else if (due && due <= L.today()) out.push(['w', m.entity && m.auto ? 'Kontrolle fällig' : 'Ablesung fällig']);
   if (last && c.tariffs.length) { const s = L.billingStart(m, T); if (T - s >= 2 && T - s <= 60 && c.from < s && !c.rows.some(r => Math.abs(r.day - s) <= 7)) out.push(['e', `Stichtag ${dn(s)} fehlt`]); }
   if (m.warned?.laeuft) out.push(['e', 'Wasser läuft durch']);
   if (m.warned?.hoch && T - L.day(m.warned.hoch) < 7) out.push(['w', 'Verbrauch auffällig']);
@@ -137,7 +138,7 @@ function readingRow(r, m, name) {
 // ---------- Ansichten ----------
 const PAGES = {
   uebersicht() {
-    const ms = meters(), late = ms.filter(m => { const d = L.due(m, C(m.id).last); return d && d <= L.today(); });
+    const ms = meters(), late = ms.filter(isDue);
     let cost = 0, any = false; for (const m of ms) if (!m.virt) { const y = C(m.id).yearly(); if (y != null) { cost += L.isYield(m) ? -y : y; any = true; } }
     let out = '', g = null; for (const m of ms) { const p = place(m); if (p !== g) { out += `${g === null ? '' : '</ul>'}<h2>${esc(p)}</h2><ul class="list">`; g = p; } out += meterRow(m); }
     return `<section class="hero"><div class="in"><dl class="kpis">${kpi('Aktive Zähler', ms.length)}${kpi('Ablesungen fällig', late.length, late.length ? '' : 'alles erledigt')}${kpi('Kosten im Jahr', any ? `${fmt(cost, 0)} ${cur()}` : '–', any ? 'hochgerechnet, abzüglich Erträge' : 'ab dem ersten Tarif')}</dl></div></section>
@@ -165,6 +166,7 @@ const PAGES = {
       <div class="btns">${m.virt ? '' : `<button class="btn" data-a="read" data-id="${esc(arg)}">Ablesen</button>`}<button class="btn alt" data-a="edit" data-t="meters" data-id="${esc(arg)}">Bearbeiten</button><button class="btn alt" data-a="report" data-id="${esc(arg)}">Bericht</button></div>
       ${m.files?.length && m.files[0].type?.startsWith('image/') ? `<button data-a="open" data-t="meters" data-id="${esc(arg)}" data-i="0"><img class="photo" data-f="${esc(m.files[0].id)}" data-n="${esc(m.files[0].name)}" alt="Foto vom Zähler"></button>` : ''}
       ${m.note ? `<p class="note">${esc(m.note)}</p>` : ''}
+      ${L.due(m, c.rows) ? `<p class="note">Erinnerung ${L.erinText(m)}, ${isDue(m) ? 'jetzt fällig' : `nächste am ${dt(L.due(m, c.rows))}`}.</p>` : ''}
       ${m.entity ? `<p class="note">Sensor ${esc(host.hass.states[m.entity]?.attributes.friendly_name || m.entity)}: ${now == null ? 'gerade kein Wert' : amount(now, m)}${m.auto ? `, wird ${AUTO[m.auto].toLowerCase()} abgelesen` : ''}. ${sensorNote(m)}</p>${past[arg]?.count ? `<div class="btns"><button class="btn alt" data-a="past" data-id="${esc(arg)}">Frühere Stände ab ${dt(past[arg].first)} übernehmen</button></div>` : ''}` : ''}
       ${m.virt ? `<h2>Berechnung</h2>${c.parts.length ? `<ul class="list">${(m.parts || []).filter(p => S.meters[p.m]).map(p => `<li><button class="row" data-a="meter" data-id="${esc(p.m)}">${micon(S.meters[p.m])}<strong>${esc(S.meters[p.m].name)}</strong><span class="amt">${p.f < 0 ? '−' : '+'} ${fmt(Math.abs(p.f), 3, 0)} ×</span></button></li>`).join('')}</ul>${c.from == null ? '<p class="note">Die Quellzähler haben noch keinen gemeinsamen Zeitraum mit Ablesungen.</p>' : ''}` : '<p class="note">Es sind keine Quellzähler zugeordnet.</p>'}` : ''}
       ${billing(m, c, T)}${detailCharts(m, c)}
@@ -189,7 +191,7 @@ const PAGES = {
     const set = S.settings.main || {}, phones = Object.values(host.hass.states).filter(s => s.entity_id.startsWith('notify.')), off = Object.values(S.meters).filter(m => m.aktiv === false);
     return `<div class="in"><h2>Objekte und Einheiten</h2><ul class="list">${units().map(u => `<li><button class="row" ${role.admin ? `data-a="edit" data-t="units" data-id="${esc(u.id)}"` : 'disabled'}>${icon('house')}<span><strong>${esc([u.objekt, u.name].filter(Boolean).join(' › '))}</strong><small>${esc([u.adresse, u.personen && `${u.personen} ${u.personen === 1 ? 'Person' : 'Personen'}`, u.flaeche && `${fmt(u.flaeche, 1, 0)} m²`].filter(Boolean).join(' · '))}</small></span><span class="amt"><small>${Object.values(S.meters).filter(m => m.u === u.id).length} Zähler</small></span></button></li>`).join('')}</ul>${role.admin ? '<div class="btns"><button class="btn alt" data-a="new" data-k="unit">Einheit anlegen</button></div>' : ''}
       ${off.length ? `<h2>Inaktive Zähler</h2><ul class="list">${off.map(meterRow).join('')}</ul>` : ''}
-      ${!role.admin ? '' : `<h2>Benachrichtigungen</h2>${phones.length ? `<p class="note">Fällige Ablesungen gehen um 9 Uhr an diese Geräte:</p>${phones.map(p => `<label class="chk"><input type="checkbox" data-notify="${esc(p.entity_id)}" ${set.notify?.includes(p.entity_id) ? 'checked' : ''}>${esc(p.attributes.friendly_name || p.entity_id)}</label>`).join('')}${set.notify?.length ? '<div class="btns"><button class="btn alt" data-a="testnotify">Probenachricht senden</button></div>' : ''}` : '<p class="note">Sobald die Home-Assistant-App auf deinem Handy angemeldet ist, kannst du es hier auswählen.</p>'}
+      ${!role.admin ? '' : `<h2>Benachrichtigungen</h2>${phones.length ? `<p class="note">Fällige Ablesungen gehen an diese Geräte. Wann erinnert wird, stellst du beim Zähler unter Bearbeiten ein.</p><label>Uhrzeit<select data-set="notifyAt">${opt(Array.from({ length: 16 }, (_, i) => [i + 6, `${i + 6} Uhr`]), set.notifyAt || 9)}</select></label>${phones.map(p => `<label class="chk"><input type="checkbox" data-notify="${esc(p.entity_id)}" ${set.notify?.includes(p.entity_id) ? 'checked' : ''}>${esc(p.attributes.friendly_name || p.entity_id)}</label>`).join('')}${set.notify?.length ? '<div class="btns"><button class="btn alt" data-a="testnotify">Probenachricht senden</button></div>' : ''}` : '<p class="note">Sobald die Home-Assistant-App auf deinem Handy angemeldet ist, kannst du es hier auswählen.</p>'}
       <label class="chk"><input type="checkbox" data-not="noWarn" ${set.noWarn ? '' : 'checked'}>Warnen bei auffälligem Verbrauch und ausgefallenen Sensoren</label><p class="note">Geprüft werden Zähler mit einem Sensor. Eine Meldung kommt, wenn ein Tag deutlich über den letzten vier Wochen liegt, wenn Wasser 24 Stunden ohne Pause läuft oder ein Sensor einen Tag lang keine Werte liefert. Wie empfindlich das ist, stellst du beim Zähler ein.</p>
       <h2>Langzeitstatistik</h2><label class="chk"><input type="checkbox" data-not="noStats" ${set.noStats ? '' : 'checked'}>Alle Ablesungen in die Langzeitstatistik von Home Assistant übertragen</label><p class="note">Damit kannst du auf deinen Dashboards auch die alten Jahre anzeigen, zum Beispiel mit der Karte „Statistikdiagramm“. Die Statistiken heißen wie der Zähler mit dem Zusatz „(Zählerstände)“.</p>
       <h2>Temperatur</h2><label class="chk"><input type="checkbox" data-set="temp" ${set.temp ? 'checked' : ''}>Beim Ablesen die Tageshöchsttemperatur eintragen</label><p class="note">Kommt vom Wetterdienst Open-Meteo. Dafür wird der ungefähre Standort von Home Assistant übermittelt.</p>
@@ -412,7 +414,8 @@ const F = {
     ['fakFix', 'Korrekturfaktor selbst festlegen', 'chk', { when: v => real(v) && v.entity && v.typ !== 'sensor' }], ['fak', 'Korrekturfaktor', 'num', { when: v => real(v) && v.entity && v.typ !== 'sensor' && v.fakFix, hint: 'Verbrauch laut Zähler geteilt durch Verbrauch laut Sensor, z. B. 1,02' }],
     ['warnF', 'Bei auffälligem Verbrauch warnen', 'sel', { when: v => real(v) && v.entity && !['pv', 'einspeisung', 'sensor', 'km'].includes(v.typ) && v.dir !== 'ab', o: [['1.5', 'ab dem 1,5-Fachen des Üblichen'], ['', 'ab dem Doppelten'], ['3', 'ab dem Dreifachen'], ['nie', 'nie, auch nicht bei ausgefallenem Sensor']] }],
     ['off', 'Abgleich: Zählerstand minus Sensorwert', 'num', { neg: 1, when: v => real(v) && v.entity && v.typ !== 'sensor', hint: 'nach Anwendung des Faktors, wird bei jeder Ablesung von Hand neu berechnet' }], ['off2', 'Abgleich Niedertarif', 'num', { neg: 1, opt: 1, when: v => real(v) && v.ht && v.entity2 && v.typ !== 'sensor' }],
-    ['intervall', 'Ans Ablesen erinnern nach Tagen', 'int', { half: 1, when: v => real(v) && !(v.entity && v.auto), hint: 'leer = nie' }], ['dir', 'Zählrichtung', 'sel', { half: 1, when: real, o: [['auf', 'aufwärts (Zähler)'], ['ab', 'abwärts (Vorrat)']] }],
+    ['erin', 'Ans Ablesen erinnern', 'sel', { when: real, o: [['', 'nie'], ['monat1', 'am Monatsersten'], ['monatL', 'am Monatsletzten'], ['monatT', 'an einem bestimmten Tag im Monat'], ['woche', 'jede Woche'], ['quartal', 'jedes Quartal am ersten Tag'], ['jahr', 'jedes Jahr zum Abrechnungsbeginn'], ['tage', 'einige Tage nach der letzten Ablesung']], hint: 'geht auch bei automatisch abgelesenen Zählern, zur Kontrolle' }],
+    ['erinW', 'Wochentag', 'sel', { when: v => real(v) && v.erin === 'woche', o: L.WD.map((n, i) => [i, n]) }], ['erinT', 'Tag im Monat', 'sel', { when: v => real(v) && v.erin === 'monatT', o: Array.from({ length: 31 }, (_, i) => [i + 1, `${i + 1}.`]), hint: 'in kürzeren Monaten der letzte Tag' }], ['intervall', 'Erinnern nach Tagen', 'int', { when: v => real(v) && v.erin === 'tage', req: 1 }], ['dir', 'Zählrichtung', 'sel', { half: 1, when: real, o: [['auf', 'aufwärts (Zähler)'], ['ab', 'abwärts (Vorrat)']] }],
     ['faktor', 'Umrechnung in kWh', 'num', { when: v => v.typ === 'gas' || (r.faktor || 1) !== 1, hint: 'bei Gas Brennwert × Zustandszahl laut Rechnung, z. B. 10,5' }],
     ['abrT', 'Abrechnung beginnt am', 'sel', { half: 1, o: Array.from({ length: 28 }, (_, i) => [i + 1, `${i + 1}.`]) }], ['abrM', 'Monat', 'sel', { half: 1, o: MON.map((n, i) => [i + 1, n]) }],
     ['farbe', 'Farbe', 'color', { half: 1 }], ['sort', 'Reihenfolge', 'int', { half: 1, hint: 'kleine Zahl zuerst', neg: 1 }], ['note', 'Notiz, z. B. Standort', 'area'], ['aktiv', 'Aktiv', 'chk'], ['noSensors', 'Keine Sensoren in Home Assistant anlegen', 'chk']] },
@@ -423,8 +426,10 @@ const F = {
 const kindOf = { readings: 'reading', meters: 'meter', tariffs: 'tariff', docs: 'doc', units: 'unit' };
 const show = v => v == null || v === '' ? '' : typeof v === 'number' ? v.toLocaleString('de-DE', { maximumFractionDigits: 6, useGrouping: false }) : v;
 
+// Zähler aus älteren Versionen kennen nur die Erinnerung nach Tagen
+const remindOf = m => ({ erin: m.erin ?? (m.intervall > 0 && !(m.entity && m.auto) ? 'tage' : ''), erinW: m.erinW ?? 0, erinT: m.erinT ?? 1 });
 function openForm(kind, rec) {
-  if (kind === 'meter') rec = { ...rec, farbe: L.color(rec) };
+  if (kind === 'meter') rec = { ...rec, farbe: L.color(rec), ...remindOf(rec), intervall: rec.intervall || 30 };
   const f = F[kind], isNew = !rec.id, m = S.meters[rec.m], c = kind === 'reading' && C(rec.m);
   form = { kind, rec, files: (rec.files || []).slice(), parts: (rec.parts || []).map(p => ({ ...p })), touched: [], warned: '' };
   const prev = c && c.rows.filter(r => r.id !== rec.id && r.d <= rec.d).at(-1);
@@ -461,14 +466,14 @@ function drawParts() {
 // Ohne Abgleich zeigt der Sensor oft weniger als der Zähler, dann nichts vorschlagen
 const blankReading = (id, d = L.today()) => { const m = S.meters[id], now = d === L.today() ? live(m) : null, last = C(id).last, v = now != null && last && m.typ !== 'sensor' && m.dir !== 'ab' && now < last.s ? null : now, v2 = v != null && m.ht ? live(m, 'entity2') : null, r = x => x == null ? null : Math.round(x * 1e4) / 1e4; return { m: id, d, s: r(v), s2: r(v2), _live: v != null }; };
 const blank = (kind, typ = 'strom') => {
-  if (kind === 'meter') return { typ, auto: typ === 'strom' ? null : 'tag', u: curU || units()[0]?.id || '', dec: 1, dir: 'auf', faktor: 1, abrT: 1, abrM: 1, intervall: 30, aktiv: true, farbe: L.TYPES[typ][2] };
+  if (kind === 'meter') return { typ, auto: typ === 'strom' ? null : 'tag', u: curU || units()[0]?.id || '', dec: 1, dir: 'auf', faktor: 1, abrT: 1, abrM: 1, erin: 'monat1', erinW: 0, erinT: 1, intervall: 30, aktiv: true, farbe: L.TYPES[typ][2] };
   if (kind === 'tariff') { const t = C(arg).tariffs.at(-1); return { ...(t && { anbieter: t.anbieter, p: t.p, p2: t.p2, g: t.g, abschlag: t.abschlag }), m: arg, ab: L.today() }; }
   if (kind === 'doc') return { m: view === 'zaehler' ? arg : meters(true)[0]?.id, d: L.today() };
   return { objekt: units()[0]?.objekt || '' };
 };
 // Nächster Zähler einer Ableserunde: von Hand abzulesen und an diesem Tag noch ohne Ablesung
 function nextMeter(id, d) {
-  const l = meters().filter(m => !m.virt && !(m.entity && m.auto)), p = l.findIndex(m => m.id === id);
+  const l = meters().filter(m => !m.virt && (m.id === id || !(m.entity && m.auto) || isDue(m))), p = l.findIndex(m => m.id === id);
   return [...l.slice(p + 1), ...l.slice(0, Math.max(0, p))].find(m => m.id !== id && !rowsOf('readings', m.id).some(r => r.d === d));
 }
 const showErr = m => { const e = $('#ferr'); if (!e) return toast(m); e.textContent = m; e.hidden = !m; if (m) e.scrollIntoView({ block: 'nearest' }); };
@@ -505,6 +510,10 @@ async function submit(more) {
     if (!rec.id && out.d === L.today() && mm.entity && mm.typ !== 'sensor') { if (rec._live && !form.touched.includes('s') && !form.touched.includes('s2')) out.sug = true; else { out.sv = raw_(mm); out.sv2 = mm.ht ? raw_(mm, 'entity2') : null; out.se = mm.entity; } }
   }
   if (kind === 'meter') {
+    if (!rec.id && out.auto && !form.touched.includes('erin')) out.erin = null;
+    // Leer heißt ausdrücklich nie; Termine vor der Umstellung gelten nicht als versäumt
+    out.erin ??= ''; out.erinW = +(out.erinW ?? 0); out.erinT = +(out.erinT ?? 1);
+    const was = remindOf(S.meters[rec.id] || {}); if (['erin', 'erinW', 'erinT'].some(k => was[k] !== out[k])) { out.erinAb = L.today(); out.notified = null; }
     out.name ||= L.typ(out)[0]; out.dec = +out.dec; out.abrT = +out.abrT; out.abrM = +out.abrM; out.faktor ||= 1; out.unit = out.unit === L.typ(out)[1] ? null : out.unit; if (out.farbe === L.typ(out)[2]) out.farbe = null;
     out.parts = out.virt ? form.parts.filter(p => p.m).map(p => ({ m: p.m, f: typeof p.f === 'number' ? p.f : L.num(p.f) })) : [];
     if (out.virt) { if (!out.parts.length) return showErr('Bitte mindestens einen Zähler für die Berechnung auswählen.'); if (out.parts.some(p => p.f == null || Number.isNaN(p.f))) return showErr('Bitte bei der Berechnung überall einen Faktor eingeben.'); out.entity = out.entity2 = out.auto = null; out.ht = false; }
@@ -673,7 +682,7 @@ const A = {
   meter: d => { allRows = false; $('#sheet').open && $('#sheet').close(); location.hash = 'zaehler/' + d.id; }, back: () => { location.hash = view === 'bericht' ? 'zaehler/' + arg : 'uebersicht'; }, report: d => { rep.a = rep.b = ''; location.hash = 'bericht/' + d.id; },
   read: d => openForm('reading', blankReading(d.id)),
   add: () => { const l = meters().filter(m => !m.virt); if (l.length === 1) return openForm('reading', blankReading(l[0].id)); menu('Welchen Zähler ablesen?', l.map(m => `<li><button class="row" data-a="read" data-id="${esc(m.id)}">${micon(m)}<span><strong>${esc(m.name)}</strong><small>${esc(place(m))}</small></span></button></li>`).join('')); },
-  round: () => { const m = meters().find(m => { const d = L.due(m, C(m.id).last); return d && d <= L.today(); }); if (m) openForm('reading', blankReading(m.id)); },
+  round: () => { const m = meters().find(isDue); if (m) openForm('reading', blankReading(m.id)); },
   units: () => menu('Einheiten', [['', 'Alle Einheiten'], ...unitOpts().slice(1)].map(([k, n]) => `<li><button class="row" data-a="pick" data-id="${esc(k)}">${icon('house')}<strong>${esc(n)}</strong><span class="amt">${k === curU ? 'aktiv' : ''}</span></button></li>`).join('')),
   pick: d => { curU = d.id; pref.set('unit', curU); $('#sheet').close(); render(); },
   new: d => openForm(d.k, blank(d.k, d.typ)), edit: d => { const r = S[d.t][d.id]; if (r) openForm(kindOf[d.t], r); },

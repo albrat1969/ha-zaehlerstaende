@@ -33,15 +33,25 @@ async def async_send(hass: HomeAssistant, book: Book, title: str, message: str) 
 
 async def async_check(hass: HomeAssistant, book: Book) -> None:
     """Jeden Zähler einmal melden, sobald seine Ablesung fällig ist."""
-    if not (book.data["settings"].get("main") or {}).get("notify"):
+    settings = book.data["settings"].get("main") or {}
+    if not settings.get("notify"):
         return
-    today = dt_util.now().date()
+    now = dt_util.now()
+    try:
+        hour = int(settings.get("notifyAt") or 9)
+    except (TypeError, ValueError):
+        hour = 9
+    # Läuft stündlich: war Home Assistant zur gewählten Stunde aus, wird nachgeholt
+    if not hour <= now.hour <= max(hour, 21):
+        return
+    today = now.date()
     late: dict[str, dict] = {}
     for key, meter in book.data["meters"].items():
-        last = max(book.of("readings", key), key=lambda r: str(r.get("d")), default=None)
-        when = due(meter, last, today)
-        # Ohne Ablesung gilt der Zähler immer als fällig, gemeldet wird er trotzdem nur einmal
-        mark = when.isoformat() if last and when else "neu"
+        rows = book.of("readings", key)
+        when = due(meter, rows, today)
+        # Ohne Termine gilt ein Zähler ohne Ablesung immer als fällig, gemeldet wird er nur einmal
+        timed = meter.get("erin") not in (None, "tage")
+        mark = when.isoformat() if when and (rows or timed) else "neu"
         if when is None or when > today or meter.get("notified") == mark:
             continue
         late[key] = meter | {"notified": mark}

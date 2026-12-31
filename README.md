@@ -13,7 +13,7 @@ Zähler ablesen, Verbrauch und Kosten auswerten, als eigene Seite in der Seitenl
 - Mehrere Objekte und Einheiten, je Einheit für ausgewählte Benutzer freigegeben
 - Sensoren je Zähler, zum Beispiel Zählerstand, Verbrauch und Kosten im Jahr
 - Alle Ablesungen als Langzeitstatistik für Dashboards, auch die aus alten Jahren
-- Erinnerung ans Ablesen als Benachrichtigung am Handy
+- Erinnerung ans Ablesen als Benachrichtigung am Handy: jede Woche, am Monatsersten oder Monatsletzten, jedes Quartal, zum Abrechnungsbeginn oder nach Tagen
 - Warnung bei auffälligem Verbrauch, durchlaufendem Wasser und ausgefallenen Sensoren
 - Import aus der Web-App `verbrauch.php` (SQLite oder ZIP) und aus CSV-Dateien, Export als ZIP und CSV
 - Sicherung in Google Drive, wenn die Google-Drive-Integration eingerichtet ist
